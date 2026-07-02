@@ -1,0 +1,38 @@
+{
+  "descriptor" : {
+    "schema" : "bragi.canvas/v0-spike",
+    "appId" : "brand.aurora",
+    "theme" : {
+      "primary" : "#00E5C7",
+      "background" : "#0A1826",
+      "accent" : "#FF6B9D"
+    },
+    "geometry" : {
+      "kind" : "torus",
+      "paramA" : 1.2,
+      "paramB" : 0.42,
+      "subdivisions" : 96
+    },
+    "animation" : {
+      "kind" : "springPulse",
+      "periodSec" : 2.0,
+      "amplitude" : 0.35,
+      "springDamping" : 0.35
+    },
+    "text" : {
+      "value" : "AURORA",
+      "sizePt" : 42
+    },
+    "render" : {
+      "width" : 800,
+      "height" : 600,
+      "frames" : 90,
+      "fps" : 30
+    }
+  },
+  "sig" : {
+    "alg" : "ed25519",
+    "publicKey" : "inK/abN7gXvg2LDkACcJfrKkufU4gk/2EJqNwtpgYyQ=",
+    "signature" : "6raOdreW0UcC0Q/qegzD9DVRm29AvOlJjgsEO82tCoFj/PTaht5Xo4jZArRAI7b7Q6OsMmmWxgEk9nDM+te1AQ=="
+  }
+}

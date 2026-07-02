@@ -1,0 +1,38 @@
+{
+  "descriptor" : {
+    "schema" : "bragi.canvas/v0-spike",
+    "appId" : "brand.ember",
+    "theme" : {
+      "primary" : "#FF7A18",
+      "background" : "#1C0F0A",
+      "accent" : "#FFD54A"
+    },
+    "geometry" : {
+      "kind" : "box",
+      "paramA" : 1.6,
+      "paramB" : 1.6,
+      "subdivisions" : 24
+    },
+    "animation" : {
+      "kind" : "spin",
+      "periodSec" : 3.0,
+      "amplitude" : 1.0,
+      "springDamping" : 0.0
+    },
+    "text" : {
+      "value" : "EMBER",
+      "sizePt" : 42
+    },
+    "render" : {
+      "width" : 800,
+      "height" : 600,
+      "frames" : 90,
+      "fps" : 30
+    }
+  },
+  "sig" : {
+    "alg" : "ed25519",
+    "publicKey" : "inK/abN7gXvg2LDkACcJfrKkufU4gk/2EJqNwtpgYyQ=",
+    "signature" : "MJxOGudGqev2ll2vSe9iF72sM47PuUPb7mKltb9QqbquGQV1bsSdaJu7V/5NwMe9rW5R47qA2K/nmOtcExZ4Ag=="
+  }
+}

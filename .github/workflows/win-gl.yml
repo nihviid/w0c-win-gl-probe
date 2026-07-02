@@ -1,0 +1,113 @@
+name: w0c-windows-gl-probe
+# THROWAWAY SPIKE — Wave 0c. Answers RISK 2(b): does the offscreen GL renderer run
+# on a Windows CI runner? Try native WGL first; if that yields no usable GL context,
+# retry with Mesa3D (llvmpipe) software opengl32.dll. Timeboxed; partial data is fine.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  windows-gl:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Show environment
+        shell: pwsh
+        run: |
+          systeminfo | Select-String "OS Name","OS Version" | Out-String
+          java -version 2>&1 | Out-String
+          echo "GPU / display adapters:"
+          Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-Table | Out-String
+
+      - name: Build (resolve Windows LWJGL natives)
+        shell: cmd
+        run: |
+          gradlew.bat --no-daemon --console=plain classes
+
+      - name: Attempt NATIVE WGL offscreen render (brand A)
+        id: native
+        shell: cmd
+        continue-on-error: true
+        run: |
+          gradlew.bat --no-daemon --console=plain -q renderGl -Pargs="out/brand_a.signed.json out/win_native_aurora" 1> out\win_native.log 2>&1
+          type out\win_native.log
+
+      - name: Report native result
+        shell: pwsh
+        run: |
+          if (Test-Path "out\win_native_aurora_000.png") {
+            echo "NATIVE_WGL=OK — a usable GL context existed on the bare runner." | Tee-Object out\win_verdict.txt
+          } else {
+            echo "NATIVE_WGL=FAILED — no usable offscreen GL context via native opengl32.dll." | Tee-Object out\win_verdict.txt
+          }
+
+      - name: Install Mesa3D (llvmpipe) software opengl32.dll and RETRY
+        if: steps.native.outcome != 'success' || hashFiles('out/win_native_aurora_000.png') == ''
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = "Stop"
+          # Mesa3D for Windows (pekalicious/mmozeiko builds). Grab a release zip with
+          # llvmpipe opengl32.dll and drop it next to the JVM working dir so GLFW's
+          # LoadLibrary("opengl32") picks the software impl.
+          $url = "https://github.com/pal1000/mesa-dist-win/releases/download/24.3.4/mesa3d-24.3.4-release-msvc.7z"
+          echo "Downloading Mesa3D: $url"
+          try {
+            Invoke-WebRequest -Uri $url -OutFile mesa.7z -UseBasicParsing
+            7z x mesa.7z -omesa -y | Out-Null
+            # find opengl32.dll (x64) in the extracted tree
+            $dll = Get-ChildItem -Recurse mesa -Filter opengl32.dll | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1
+            if (-not $dll) { $dll = Get-ChildItem -Recurse mesa -Filter opengl32.dll | Select-Object -First 1 }
+            echo "Using Mesa opengl32.dll: $($dll.FullName)"
+            Copy-Item $dll.FullName -Destination "opengl32.dll" -Force
+            # Also copy to the JDK bin so java.exe resolves it first.
+            Copy-Item $dll.FullName -Destination (Join-Path $env:JAVA_HOME "bin\opengl32.dll") -Force
+          } catch {
+            echo "Mesa3D download/extract failed: $_" | Tee-Object -Append out\win_verdict.txt
+          }
+
+      - name: RETRY render with Mesa3D software GL (brand A + B)
+        if: steps.native.outcome != 'success' || hashFiles('out/win_native_aurora_000.png') == ''
+        shell: cmd
+        continue-on-error: true
+        env:
+          GALLIUM_DRIVER: llvmpipe
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          MESA_GL_VERSION_OVERRIDE: "3.3"
+        run: |
+          gradlew.bat --no-daemon --console=plain -q renderGl -Pargs="out/brand_a.signed.json out/win_mesa_aurora" 1> out\win_mesa.log 2>&1
+          type out\win_mesa.log
+          gradlew.bat --no-daemon --console=plain -q renderGl -Pargs="out/brand_b.signed.json out/win_mesa_ember" 1>> out\win_mesa.log 2>&1
+          type out\win_mesa.log
+
+      - name: Final verdict
+        if: always()
+        shell: pwsh
+        run: |
+          $lines = @()
+          $lines += "=== W0c Windows GL probe verdict ==="
+          if (Test-Path "out\win_native_aurora_000.png") { $lines += "NATIVE WGL: OK (PNG produced)" }
+          else { $lines += "NATIVE WGL: no PNG (native offscreen GL unavailable on bare runner)" }
+          if (Test-Path "out\win_mesa_aurora_000.png") { $lines += "MESA3D SW GL: OK (PNG produced)" }
+          else { $lines += "MESA3D SW GL: no PNG" }
+          $lines | Tee-Object out\win_verdict.txt
+          Get-ChildItem out\*.png -ErrorAction SilentlyContinue | Select-Object Name,Length | Format-Table | Out-String
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: w0c-windows-out
+          path: |
+            out/*.png
+            out/*.log
+            out/*.txt
