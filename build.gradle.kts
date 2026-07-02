@@ -36,6 +36,12 @@ dependencies {
     implementation("com.fasterxml.jackson.core:jackson-databind:2.17.2")
 }
 
+// Prints the runtime classpath so the workflow can run java directly (controlling cwd
+// for the Windows Mesa DLL loader) instead of through the Gradle daemon.
+tasks.register("printCp") {
+    doLast { println(sourceSets["main"].runtimeClasspath.asPath) }
+}
+
 tasks.register<JavaExec>("renderGl") {
     group = "spike"
     mainClass.set("spike.GlRenderKt")

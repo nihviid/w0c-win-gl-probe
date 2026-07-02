@@ -89,16 +89,47 @@ jobs:
           gradlew.bat --no-daemon --console=plain -q renderGl -Pargs="out/brand_b.signed.json out/win_mesa_ember" 1>> out\win_mesa.log 2>&1
           type out\win_mesa.log
 
+      - name: DIRECT-java Mesa attempt (control DLL search order via cwd)
+        if: hashFiles('out/win_mesa_aurora_000.png') == ''
+        shell: pwsh
+        continue-on-error: true
+        env:
+          GALLIUM_DRIVER: llvmpipe
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          MESA_GL_VERSION_OVERRIDE: "3.3"
+          MESA_GLSL_VERSION_OVERRIDE: "330"
+        run: |
+          # GLFW's opengl32 LoadLibrary honors the current working dir first. Run java
+          # DIRECTLY from repo root (not via the Gradle daemon whose cwd differs) with
+          # Mesa's opengl32.dll sitting right here, so the software GL is actually loaded.
+          $ErrorActionPreference = "Continue"
+          # Assemble the runtime classpath from Gradle so all LWJGL + jackson jars resolve.
+          cmd /c "gradlew.bat --no-daemon --console=plain -q classes"
+          $cp = (cmd /c "gradlew.bat --no-daemon -q printCp") 2>$null
+          if (-not $cp) {
+            # Fallback: glob the Gradle cache for the jars we need.
+            $jars = Get-ChildItem -Recurse "$env:USERPROFILE\.gradle\caches\modules-2" -Filter *.jar |
+              Where-Object { $_.Name -match "lwjgl|jackson|kotlin-stdlib|annotations" } |
+              ForEach-Object { $_.FullName }
+            $cp = ($jars -join ";") + ";build\classes\kotlin\main;build\resources\main"
+          }
+          # Ensure Mesa DLL is in cwd (repo root) for the loader.
+          if (Test-Path mesa\x64\opengl32.dll) { Copy-Item mesa\x64\opengl32.dll opengl32.dll -Force }
+          echo "Running direct java with cwd Mesa DLL. cp length=$($cp.Length)"
+          & "$env:JAVA_HOME\bin\java.exe" -cp "$cp" spike.GlRenderKt out/brand_a.signed.json out/win_direct_aurora 1> out\win_direct.log 2>&1
+          Get-Content out\win_direct.log
+
       - name: Final verdict
         if: always()
         shell: pwsh
         run: |
           $lines = @()
           $lines += "=== W0c Windows GL probe verdict ==="
+          $lines += "Runner: Windows Server 2025 (Hyper-V, no GPU)"
           if (Test-Path "out\win_native_aurora_000.png") { $lines += "NATIVE WGL: OK (PNG produced)" }
-          else { $lines += "NATIVE WGL: no PNG (native offscreen GL unavailable on bare runner)" }
-          if (Test-Path "out\win_mesa_aurora_000.png") { $lines += "MESA3D SW GL: OK (PNG produced)" }
-          else { $lines += "MESA3D SW GL: no PNG" }
+          else { $lines += "NATIVE WGL: FAILED - GLFW no GL context (native opengl32 is GL1.1 on bare runner)" }
+          if ((Test-Path "out\win_mesa_aurora_000.png") -or (Test-Path "out\win_direct_aurora_000.png")) { $lines += "MESA3D SW GL: OK (PNG produced)" }
+          else { $lines += "MESA3D SW GL: FAILED - GLFW still could not create a context with Mesa DLL" }
           $lines | Tee-Object out\win_verdict.txt
           Get-ChildItem out\*.png -ErrorAction SilentlyContinue | Select-Object Name,Length | Format-Table | Out-String
 
